@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.png
+*.jpg
+*.zip
+*.py
+*.bak
+joltage.html
+preview.html
