@@ -4,13 +4,14 @@ import { cv, tex, paintFruit, speckle } from './textures.js';
 import { noise, normalFromHeight, heightFromCanvas, translucent } from './pbr.js';
 
 let pores, pulp;
-const detail = () => { pores ||= normalFromHeight(noise(256, 32, 3), 256, 5); pulp ||= normalFromHeight(noise(256, 16, 4), 256, 7); };
+const detail = () => { pores ||= normalFromHeight(noise(128, 32, 2), 128, 5); pulp ||= normalFromHeight(noise(128, 16, 3), 128, 7); };
 
-const phys = (o) => new THREE.MeshPhysicalMaterial({ roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.25, ...o });
+// standard shading: far cheaper than the layered physical material and close to it at this size
+const phys = ({ clearcoat, clearcoatRoughness, sheen, sheenColor, sheenRoughness, ...o }) => new THREE.MeshStandardMaterial({ roughness: 0.35, envMapIntensity: 1.2, ...o });
 const mesh = (g, m) => new THREE.Mesh(g, m);
 
 function limeSlice() {
-  const [c, g] = cv(512, 512); paintFruit(g, 'lime', 256, 256, 256);
+  const [c, g] = cv(256, 256); paintFruit(g, 'lime', 128, 128, 128);
   const face = translucent(phys({ map: tex(c), normalMap: normalFromHeight(heightFromCanvas(c, 256), 256, 5), roughness: 0.18, clearcoat: 1 }), '#C9F04A', 0.22);
   const rind = phys({ map: speckle('#6FA114', ['#3F6108', '#A5CF3A']), normalMap: pores, roughness: 0.4 });
   const m = mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.11, 56), [rind, face, face]);
@@ -18,7 +19,7 @@ function limeSlice() {
 }
 function blueberry() {
   const g = new THREE.Group();
-  g.add(mesh(new THREE.SphereGeometry(0.19, 32, 24), phys({ map: speckle('#2B3A7A', ['#8FA4DE', '#141B45'], 2600), normalMap: pores, normalScale: new THREE.Vector2(0.4, 0.4), roughness: 0.6, clearcoat: 0.15, sheen: 0.7, sheenColor: new THREE.Color('#93A8E8'), sheenRoughness: 0.5 })));
+  g.add(mesh(new THREE.SphereGeometry(0.19, 20, 14), phys({ map: speckle('#2B3A7A', ['#8FA4DE', '#141B45'], 2600), normalMap: pores, normalScale: new THREE.Vector2(0.4, 0.4), roughness: 0.6, clearcoat: 0.15, sheen: 0.7, sheenColor: new THREE.Color('#93A8E8'), sheenRoughness: 0.5 })));
   const crown = mesh(new THREE.TorusGeometry(0.05, 0.016, 6, 9), phys({ color: '#141836' })); crown.position.y = 0.182; crown.rotation.x = Math.PI / 2; g.add(crown);
   return g;
 }
@@ -34,7 +35,7 @@ function leaf() {
   return new THREE.Group().add(mesh(geo, phys({ map: tex(c), side: THREE.DoubleSide, roughness: 0.5 })));
 }
 function ice() {
-  const m = mesh(new RoundedBoxGeometry(0.42, 0.42, 0.42, 4, 0.09), new THREE.MeshPhysicalMaterial({ color: '#CFE6FF', roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.38, clearcoat: 1, envMapIntensity: 2.4, depthWrite: false }));
+  const m = mesh(new RoundedBoxGeometry(0.42, 0.42, 0.42, 4, 0.09), new THREE.MeshStandardMaterial({ color: '#CFE6FF', roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.38, envMapIntensity: 2.4, depthWrite: false }));
   return new THREE.Group().add(m);
 }
 function mangoCube() {
@@ -54,14 +55,14 @@ function chilli() {
   return g;
 }
 function grape(mat) {
-  const m = mesh(new THREE.SphereGeometry(0.17, 32, 24), mat); m.scale.y = 1.18; return new THREE.Group().add(m);
+  const m = mesh(new THREE.SphereGeometry(0.17, 18, 12), mat); m.scale.y = 1.18; return new THREE.Group().add(m);
 }
 function melonWedge() {
   const shape = new THREE.Shape(); shape.moveTo(0, 0.34); shape.lineTo(-0.42, -0.2); shape.quadraticCurveTo(0, -0.46, 0.42, -0.2); shape.closePath();
   const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.14, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, curveSegments: 24 });
   geo.translate(0, 0, -0.07);
-  const [c, g] = cv(512, 512); // uv = shape coordinates
-  g.setTransform(512, 0, 0, -512, 256, 256);
+  const [c, g] = cv(256, 256); // uv = shape coordinates
+  g.setTransform(256, 0, 0, -256, 128, 128);
   g.fillStyle = '#F03048'; g.fillRect(-0.5, -0.5, 1, 1);
   for (let i = 0; i < 700; i++) { g.fillStyle = `rgba(255,${120 + Math.random() * 80},${120 + Math.random() * 60},.25)`; g.beginPath(); g.arc(Math.random() - 0.5, Math.random() - 0.5, 0.012, 0, 7); g.fill(); }
   const arc = (col, w) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(-0.46, -0.2); g.quadraticCurveTo(0, -0.48, 0.46, -0.2); g.stroke(); };
@@ -74,9 +75,9 @@ function salt() { return new THREE.Group().add(mesh(new THREE.OctahedronGeometry
 
 // a bunch built from overlapping grapes on a woody stem
 function bunch(mat) {
-  const g = new THREE.Group(), geo = new THREE.SphereGeometry(0.15, 28, 20);
+  const g = new THREE.Group(), geo = new THREE.SphereGeometry(0.15, 14, 10);
   // tapering, irregular cluster lying on its side
-  for (let n = 0; n < 24; n++) {
+  for (let n = 0; n < 18; n++) {
     const t = Math.random(), r = (1 - t * 0.8) * 0.27, a = Math.random() * 6.283, d = Math.sqrt(Math.random());
     const m = mesh(geo, mat);
     m.position.set(-0.3 + t * 0.8 + (Math.random() - 0.5) * 0.06, Math.abs(Math.sin(a)) * r * d * 1.1, Math.cos(a) * r * d * 1.2);
@@ -110,8 +111,7 @@ export function makeSets(floor, contact) {
         const size = 0.85 + Math.random() * 0.3;
         o.rotation.set(tilt, tilt < -1 ? 0 : (Math.random() - 0.5) * 0.9, tilt < -1 ? Math.random() * 6.28 : 0);
         o.scale.setScalar(size); o.updateMatrixWorld(true); box.setFromObject(o, true);
-        o.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
-        const u = { size, orbit, phase: (i / n) * 6.283, rest: floor - box.min.y - 0.006, shadow: null, x: 0, z: 0 };
+                const u = { size, orbit, phase: (i / n) * 6.283, rest: floor - box.min.y - 0.006, shadow: null, x: 0, z: 0 };
         if (!orbit) {
           [u.x, u.z] = spots[spot++ % spots.length]; u.x += (Math.random() - 0.5) * 0.14; u.z += (Math.random() - 0.5) * 0.14;
           u.shadow = contact(set, (box.max.x - box.min.x) * 1.25, (box.max.z - box.min.z) * 1.25 + 0.08); u.shadow.position.set(u.x, floor + 0.003, u.z);

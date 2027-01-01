@@ -3,7 +3,7 @@ import { BRAND } from './flavours.js';
 
 export const cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
 const rnd = (a, b) => a + Math.random() * (b - a);
-export const tex = (c, srgb = true) => { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+export const tex = (c, srgb = true) => { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
 const FONT = '"Big Shoulders Display", Impact, sans-serif';
 
 // fruit art, shared by the printed label and the 3D pieces
@@ -38,7 +38,7 @@ export function paintFruit(g, id, x, y, r, rot = 0) {
 
 export function drawLabel(f) {
   const W = 2048, H = 1024;
-  const [c, g] = cv(W, H);
+  const [c, g] = cv(W / 2, H / 2); g.scale(0.5, 0.5);
   const bg = g.createLinearGradient(0, 0, 0, H);
   bg.addColorStop(0, '#0C0E11'); bg.addColorStop(0.68, '#121519'); bg.addColorStop(1, f.color);
   g.fillStyle = bg; g.fillRect(0, 0, W, H);
@@ -69,8 +69,8 @@ export function drawLabel(f) {
 
 // condensation: a normal map of rounded water beads
 export function dropletNormal() {
-  const [c, g] = cv(1024, 1024);
-  g.fillStyle = 'rgb(128,128,255)'; g.fillRect(0, 0, 1024, 1024);
+  const [c, g] = cv(512, 512);
+  g.fillStyle = 'rgb(128,128,255)'; g.fillRect(0, 0, 512, 512);
   const bead = (r) => {
     const s = Math.ceil(r * 2), [d, dg] = cv(s, s), img = dg.createImageData(s, s);
     for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
@@ -82,7 +82,7 @@ export function dropletNormal() {
     dg.putImageData(img, 0, 0); return d;
   };
   const beads = [1.5, 2.5, 4, 6, 9].map(bead);
-  [[2600, 0], [1100, 1], [330, 2], [80, 3], [22, 4]].forEach(([n, k]) => { for (let i = 0; i < n; i++) g.drawImage(beads[k], rnd(0, 1024), rnd(0, 1024), beads[k].width, beads[k].height * 1.0); });
+  [[650, 0], [280, 1], [85, 2], [20, 3], [6, 4]].forEach(([n, k]) => { for (let i = 0; i < n; i++) g.drawImage(beads[k], rnd(0, 512), rnd(0, 512), beads[k].width, beads[k].height * 1.0); });
   return tex(c, false);
 }
 

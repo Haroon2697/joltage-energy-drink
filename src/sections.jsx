@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { FLAVOURS, BRAND } from './flavours.js';
-import { thumbs } from './scene.js';
+import { thumbs } from './thumbs.js';
 
 const fine = () => matchMedia('(hover: hover) and (pointer: fine)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 

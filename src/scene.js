@@ -3,23 +3,13 @@ import { FLAVOURS } from './flavours.js';
 import { cv, tex, drawLabel, labelMaps, dropletNormal, frostCanvas, glowTexture } from './textures.js';
 import { environment } from './pbr.js';
 import { makeSet, FLOOR, PLINTH } from './set.js';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { makeSets } from './ingredients.js';
+import { thumbs } from './thumbs.js';
 
 const R = 0.95, LH = 1.38; // can radius, half label height
-export const thumbs = [];
 
-// vignette with warm highlights and cool, controlled shadows
-const Grade = {
-  uniforms: { tDiffuse: { value: null } },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-  fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb; float l = dot(c, vec3(0.299,0.587,0.114)); c *= mix(vec3(0.95,0.98,1.06), vec3(1.04,1.0,0.95), smoothstep(0.1,0.8,l)); vec2 q = vUv - 0.5; c *= 1.0 - smoothstep(0.25, 0.85, length(q*vec2(1.05,1.0))) * 0.55; c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898,78.233)))*43758.5453) - 0.5) / 255.0; gl_FragColor = vec4(c,1.0); }',
-};
 
-const lathe = (pts, mat) => { const g = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), 128, -Math.PI, Math.PI * 2); return new THREE.Mesh(g, mat); };
+const lathe = (pts, mat) => { const g = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), 72, -Math.PI, Math.PI * 2); return new THREE.Mesh(g, mat); };
 
 function buildCan(labelMat, alu) {
   const parts = {};
@@ -74,12 +64,13 @@ const bVert = 'attribute float side; varying float vS; void main(){ vS = side; g
 const bFrag = 'uniform float uOpacity; uniform vec3 uColor; varying float vS; void main(){ float d = abs(vS); float core = smoothstep(0.16,0.0,d); float halo = pow(1.0-d, 3.0); vec3 c = mix(uColor, vec3(1.0), core); gl_FragColor = vec4(c, (core + halo*0.55)*uOpacity); }';
 
 export function createScene(canvas, { still }) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: devicePixelRatio < 2, alpha: true, powerPreference: 'high-performance' });
   const small = Math.min(innerWidth, innerHeight) < 700;
-  const dpr = Math.min(devicePixelRatio, small ? 1.75 : 2);
+  // start sharp enough, then adapt to what the device can hold
+  const dprMax = Math.min(devicePixelRatio, 1.5);
+  let dpr = dprMax;
   renderer.setPixelRatio(dpr);
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.86;
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene();
   scene.environment = environment(renderer);
   scene.background = new THREE.Color('#08090b');
@@ -88,14 +79,7 @@ export function createScene(canvas, { still }) {
   const key = new THREE.DirectionalLight('#fff4e6', 0.8); key.position.set(-4, 3, 5); scene.add(key);
   const rimL = new THREE.DirectionalLight(FLAVOURS[0].color, 2.6); rimL.position.set(5, 1, -3); scene.add(rimL);
   const fx = new THREE.PointLight('#E9FF9A', 0, 9, 1.6); scene.add(fx);
-  // motivated lights: the lamp over the plinth, a dim fill, coloured bounce off the stone
-  const lamp = new THREE.SpotLight('#ffe2bd', 28, 20, 0.55, 0.75, 1.6); lamp.castShadow = true;
-  lamp.shadow.mapSize.setScalar(small ? 1024 : 2048); lamp.shadow.radius = 7; lamp.shadow.bias = -0.0004; lamp.shadow.normalBias = 0.02;
-  scene.add(lamp, lamp.target);
-  scene.add(new THREE.HemisphereLight('#6d7b99', '#1a130e', 0.35));
-  const bounce = new THREE.PointLight(FLAVOURS[0].color, 1.3, 6, 1.5); scene.add(bounce);
-  const wallWash = new THREE.PointLight(FLAVOURS[0].color, 9, 14, 1.5); scene.add(wallWash);
-
+  scene.add(new THREE.HemisphereLight('#6d7b99', '#1a130e', 0.6));
   const labels = FLAVOURS.map((f) => tex(drawLabel(f)));
   const beads = dropletNormal(); beads.wrapS = beads.wrapT = THREE.RepeatWrapping; beads.repeat.set(3, 1.45);
 
@@ -112,17 +96,15 @@ export function createScene(canvas, { still }) {
     };
     return mat;
   };
-  const labelMat = dissolvable(new THREE.MeshPhysicalMaterial({ map: labels[0], metalness: 1, metalnessMap: maps.metal, roughness: 1, roughnessMap: maps.rough, aoMap: maps.ao, clearcoat: 1, clearcoatRoughness: 0.14, clearcoatNormalMap: beads, clearcoatNormalScale: new THREE.Vector2(0.85, 0.85), normalMap: beads, normalScale: new THREE.Vector2(0.16, 0.16), envMapIntensity: 0.55, side: THREE.DoubleSide }));
-  const alu = dissolvable(new THREE.MeshPhysicalMaterial({ color: '#D6D9DE', metalness: 1, roughness: 0.24, clearcoat: 0.35, side: THREE.DoubleSide }));
+  const labelMat = dissolvable(new THREE.MeshPhysicalMaterial({ map: labels[0], metalness: 1, metalnessMap: maps.metal, roughness: 1, roughnessMap: maps.rough, aoMap: maps.ao, clearcoat: 1, clearcoatRoughness: 0.14, clearcoatNormalMap: beads, clearcoatNormalScale: new THREE.Vector2(0.85, 0.85), envMapIntensity: 0.55, side: THREE.DoubleSide }));
+  const alu = dissolvable(new THREE.MeshStandardMaterial({ color: '#D6D9DE', metalness: 1, roughness: 0.24, side: THREE.DoubleSide }));
   const parts = buildCan(labelMat, alu);
   const group = new THREE.Group(); const can = new THREE.Group(); Object.values(parts).forEach((m) => can.add(m)); group.add(can); scene.add(group);
 
-  Object.values(parts).forEach((m) => m.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } }));
-
   // raised water beads that catch the light
-  const DROPS = small ? 180 : 380;
-  const water = new THREE.MeshPhysicalMaterial({ color: '#ffffff', metalness: 0, roughness: 0.02, transparent: true, opacity: 0.3, clearcoat: 1, envMapIntensity: 3.2, depthWrite: false });
-  const drops = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 14, 10), water, DROPS);
+  const DROPS = small ? 90 : 170;
+  const water = new THREE.MeshStandardMaterial({ color: '#ffffff', metalness: 0, roughness: 0.02, transparent: true, opacity: 0.3, envMapIntensity: 3.2, depthWrite: false });
+  const drops = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), water, DROPS);
   const dm = new THREE.Object3D();
   for (let i = 0; i < DROPS; i++) {
     const a = Math.random() * Math.PI * 2, y = (Math.random() - 0.5) * LH * 1.96, s = 0.008 + Math.pow(Math.random(), 3) * 0.032;
@@ -137,7 +119,7 @@ export function createScene(canvas, { still }) {
   const shell = new THREE.Mesh(parts.body.geometry, frostMat); shell.scale.set(1.035, 1, 1.035); shell.renderOrder = 2; parts.body.add(shell);
 
   // particle twin of the label surface
-  const PN = small ? 9000 : 24000;
+  const PN = small ? 4000 : 9000;
   const pp = new Float32Array(PN * 3), pn = new Float32Array(PN * 3), pu = new Float32Array(PN * 2), ps = new Float32Array(PN * 4);
   for (let i = 0; i < PN; i++) {
     const u = Math.random(), v = Math.random(), a = -Math.PI + u * Math.PI * 2;
@@ -170,11 +152,11 @@ export function createScene(canvas, { still }) {
 
   // embers / mist / dust, and liquid droplets for splashes
   const glow = glowTexture();
-  const M = small ? 110 : 260, mp = new Float32Array(M * 3), ms = Array.from({ length: M }, () => [Math.random(), Math.random(), Math.random()]);
+  const M = small ? 70 : 150, mp = new Float32Array(M * 3), ms = Array.from({ length: M }, () => [Math.random(), Math.random(), Math.random()]);
   const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.BufferAttribute(mp, 3));
   const mm = new THREE.PointsMaterial({ map: glow, size: 0.07, color: FLAVOURS[0].color, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending });
   const motes = new THREE.Points(mg, mm); motes.frustumCulled = false; scene.add(motes);
-  const SN = 500, liquid = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshPhysicalMaterial({ color: '#FF5E72', roughness: 0.03, clearcoat: 1, transparent: true, opacity: 0.85, envMapIntensity: 2 }), SN);
+  const SN = 220, liquid = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshStandardMaterial({ color: '#FF5E72', roughness: 0.03, transparent: true, opacity: 0.85, envMapIntensity: 2 }), SN);
   const flying = Array.from({ length: SN }, () => ({ p: V(0, -99, 0), v: V(0, 0, 0), life: 0, s: 0 })); liquid.frustumCulled = false; scene.add(liquid);
   let si = 0;
   const splash = (from, n, power) => {
@@ -182,15 +164,11 @@ export function createScene(canvas, { still }) {
     for (let i = 0; i < n; i++) { const d = flying[si++ % SN], a = Math.random() * 6.283, e = Math.random(); d.p.copy(from); d.v.set(Math.cos(a) * power * e, Math.sin(a) * power * e + 1.2, (Math.random() * 0.9) * power); d.life = 0.7 + Math.random() * 0.7; d.s = 0.012 + Math.pow(Math.random(), 2.5) * 0.065; }
   };
 
-  // post: restrained bloom, ACES output, grade
-  const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
-  const composer = new EffectComposer(renderer, rt);
-  composer.addPass(new RenderPass(scene, camera));
-  composer.addPass(new OutputPass()); composer.addPass(new ShaderPass(Grade));
 
+  const tint = new THREE.Color();
   let index = 0, visible = true, W = 1, Hh = 1, raf = 0, last = performance.now(), clock = 0, arcClock = 0, b = still ? 0 : 1, wob = 0, hold = 0, spin = 0, flick = 0;
   const layout = { x: 0, y: 0, s: 1 }, target = { x: 0, y: 0, s: 1, explode: 0 };
-  let switched = performance.now(), explode = 0, drop = 0, slow = 0, frames = 0, lite = false;
+  let switched = performance.now(), explode = 0, drop = 0, acc = 0, frames = 0, prev = performance.now();
   const weights = [1, 0, 0, 0, 0];
   const pointer = { x: 99, y: 99, nx: 0, ny: 0, on: 0, down: false, px: 0, vel: 0 };
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -199,27 +177,33 @@ export function createScene(canvas, { still }) {
   const unit = () => (2 * 10 * Math.tan(THREE.MathUtils.degToRad(17.5))) / Hh;
   const size = () => {
     W = canvas.clientWidth; Hh = canvas.clientHeight; renderer.setSize(W, Hh, false); camera.aspect = W / Hh; camera.updateProjectionMatrix();
-    composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(W, Hh);
-    PU.uSize.value = (Hh / 900) * 4.6 * dpr;
+        PU.uSize.value = (Hh / 900) * 4.6 * dpr;
   };
 
   // render each can once for the pack builder
   const shoot = () => {
-    renderer.setPixelRatio(1); renderer.setSize(300, 540, false);
-    const cam = new THREE.PerspectiveCamera(22, 300 / 540, 0.1, 40); cam.position.set(0, 0.55, 10); cam.lookAt(0, 0, 0);
-    lamp.position.set(-2, 6, 4); const hidden = [burst, bolts, motes, liquid, env3d.set, env3d.wall, env3d.sign, ...sets]; const bg0 = scene.background; scene.background = null; const was = hidden.map((o) => o.visible); hidden.forEach((o) => (o.visible = false));
-    FLAVOURS.forEach((f, i) => { labelMat.map = labels[i]; rimL.color.set(f.color); renderer.render(scene, cam); thumbs[i] = renderer.domElement.toDataURL('image/png'); });
+    renderer.setPixelRatio(1); renderer.setSize(220, 396, false);
+    const cam = new THREE.PerspectiveCamera(22, 220 / 396, 0.1, 40); cam.position.set(0, 0.55, 10); cam.lookAt(0, 0, 0);
+    // photograph the can standing square at the origin, whatever the page is doing with it
+    const parked = [group.position, group.scale, group.rotation, can.scale, can.rotation, parts.lid.position, parts.shoulder.position, parts.chime.position, parts.dome.position].map((v) => [v, v.clone()]);
+    parked.forEach(([v]) => v.set(v === group.scale || v === can.scale ? 1 : 0, v === group.scale || v === can.scale ? 1 : 0, v === group.scale || v === can.scale ? 1 : 0));
+    const cut = dissolve.value; dissolve.value = 0;
+    const hidden = [shell, burst, bolts, motes, liquid, env3d.set, env3d.wall, env3d.sign, ...sets]; const bg0 = scene.background; scene.background = null; const was = hidden.map((o) => o.visible); hidden.forEach((o) => (o.visible = false));
+    FLAVOURS.forEach((f, i) => { labelMat.map = labels[i]; rimL.color.set(f.color); renderer.render(scene, cam); thumbs[i] = renderer.domElement.toDataURL('image/webp', 0.85); });
+    parked.forEach(([v, was0]) => v.copy(was0)); dissolve.value = cut;
     hidden.forEach((o, i) => (o.visible = was[i])); scene.background = bg0; labelMat.map = labels[index]; rimL.color.set(FLAVOURS[index].color); renderer.setPixelRatio(dpr);
     dispatchEvent(new Event('jolt-thumbs'));
   };
-  shoot(); size(); addEventListener('resize', size);
+  size(); addEventListener('resize', size);
+  const idle = window.requestIdleCallback || ((f) => setTimeout(f, 200));
+  const later = setTimeout(() => idle(() => { shoot(); size(); }, { timeout: 2000 }), 1800);
 
   const api = {
     setFlavour(i, instant) {
       if (i === index && !instant) return;
       index = i;
       labelMat.map = labels[i]; PU.uLabel.value = labels[i];
-      rimL.color.set(FLAVOURS[i].color); bounce.color.set(FLAVOURS[i].color); wallWash.color.set(FLAVOURS[i].color); mm.color.set(FLAVOURS[i].color); liquid.material.color.set(FLAVOURS[i].color);
+      rimL.color.set(FLAVOURS[i].color); env3d.wall.material.color.set('#ffffff').lerp(tint.set(FLAVOURS[i].color), 0.3); mm.color.set(FLAVOURS[i].color); liquid.material.color.set(FLAVOURS[i].color);
       fg.clearRect(0, 0, 1024, 512); fg.drawImage(frostBase, 0, 0); frostTex.needsUpdate = true;
       if (!still) { b = 1; if (i === 3) spin += 6.283; drop = 1; switched = performance.now(); if (i === 4) splash(group.position.clone().setZ(0.9), 180, 3.6); }
     },
@@ -245,7 +229,7 @@ export function createScene(canvas, { still }) {
     up() { pointer.down = false; },
     leave() { pointer.on = 0; pointer.down = false; },
     project(localY) { return Hh / 2 - (group.position.y + localY * layout.s) / unit(); },
-    dispose() { cancelAnimationFrame(raf); removeEventListener('resize', size); composer.dispose(); env3d.mirror.dispose(); renderer.dispose(); },
+    dispose() { clearTimeout(later); cancelAnimationFrame(raf); removeEventListener('resize', size); renderer.dispose(); },
   };
 
   function frame(now) {
@@ -283,9 +267,6 @@ export function createScene(canvas, { still }) {
     env3d.canContact.material.opacity = 1 - explode;
     env3d.sign.position.x = x * 0.5; env3d.beamMat.uniforms.uTime.value = t;
     env3d.mist.forEach((m, i) => { m.position.x = m.userData.x + Math.sin(t * 0.12 + i * 2) * 0.8; });
-    lamp.position.set(x - 1.6 * s, y + 5.5 * s, 3.2 * s); lamp.target.position.set(x, y - 1.2 * s, 0); lamp.intensity = 28 * Math.pow(s, 1.6);
-    bounce.position.set(x + 1.2 * s, y + (FLOOR + 0.35) * s, 1.4 * s);
-    wallWash.position.set(x, y - 0.3, -3.6);
     drop = Math.max(0, drop - dt * 1.3);
 
     sets.forEach((set, i) => {
@@ -322,13 +303,15 @@ export function createScene(canvas, { still }) {
     }
     mg.attributes.position.needsUpdate = true; mm.size = 0.06 + heat * 0.05 + hold * 0.08; mm.opacity = 0.35 + heat * 0.5;
 
-    for (let i = 0; i < SN; i++) {
+    let airborne = false; for (const d of flying) if (d.life > 0) { airborne = true; break; }
+    liquid.visible = airborne;
+    for (let i = 0; airborne && i < SN; i++) {
       const d = flying[i];
       if (d.life > 0) { d.life -= dt; d.v.y -= 4.5 * dt; d.p.addScaledVector(d.v, dt); const ground = y + FLOOR * s + 0.01; if (d.p.y < ground && Math.hypot(d.p.x - x, d.p.z) < PLINTH * s) { d.p.y = ground; d.v.set(0, 0, 0); } dm.position.copy(d.p); dm.lookAt(d.p.x + d.v.x, d.p.y + d.v.y, d.p.z + d.v.z); const q = d.s * Math.min(1, d.life * 3); dm.scale.set(q, q, q * (1 + d.v.length() * 0.28)); }
       else { dm.position.set(0, -99, 0); dm.scale.setScalar(0); }
       dm.updateMatrix(); liquid.setMatrixAt(i, dm.matrix);
     }
-    liquid.instanceMatrix.needsUpdate = true;
+    if (airborne) liquid.instanceMatrix.needsUpdate = true;
 
     // electric current
     const storm = weights[0] * (1 - explode);
@@ -350,11 +333,17 @@ export function createScene(canvas, { still }) {
     }
     // coloured light cast back onto the can
     if (storm > 0.05) { fx.color.set('#DFFF6A'); fx.position.set(x + Math.sin(t * 7) * 1.6, y + Math.cos(t * 5), 1.4); fx.intensity = storm * (3 + flick * 9); }
-    else { fx.color.set('#FF7A1A'); fx.position.set(x, y - 2 * s, 1.6); fx.intensity = heat * (7 + hold * 30 + Math.sin(t * 9) * 1.5); }
+    else if (heat > 0.05) { fx.color.set('#FF7A1A'); fx.position.set(x, y - 2 * s, 1.6); fx.intensity = heat * (7 + hold * 30 + Math.sin(t * 9) * 1.5); }
+    else { fx.color.copy(tint.set(FLAVOURS[index].color)); fx.position.set(x + s, y + (FLOOR + 0.4) * s, 1.4 * s); fx.intensity = 1.6; }
 
-    composer.render();
-    // drop the expensive passes on devices that cannot keep up
-    if (!lite && ++frames > 40) { slow = slow * 0.95 + dt * 0.05; if (slow > 0.042) { lite = true; env3d.mirror.visible = false; lamp.shadow.autoUpdate = false; renderer.setPixelRatio(1); size(); } }
+    renderer.render(scene, camera);
+    // adapt resolution to hold a smooth frame rate
+    acc += (now - prev) / 1000; prev = now;
+    if (++frames >= 30) {
+      const avg = acc / frames; acc = 0; frames = 0;
+      const next = avg > 0.024 ? Math.max(0.7, dpr * 0.82) : avg < 0.018 ? Math.min(dprMax, dpr * 1.08) : dpr;
+      if (Math.abs(next - dpr) > 0.04) { dpr = next; renderer.setPixelRatio(dpr); size(); }
+    }
   }
   raf = requestAnimationFrame(frame);
   return api;

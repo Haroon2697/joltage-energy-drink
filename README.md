@@ -1,6 +1,7 @@
 # Joltage energy drink site
 
-Ready to host: run `npm run build`, then upload `dist/index.html` to any static host.
+Ready to host: run `npm run build`, then upload the whole `dist/` folder to any static host.
+For one self-contained HTML file instead, run `SINGLE=1 npm run build`.
 
 Edit:   npm install && npm run dev
 Build:  npm run build

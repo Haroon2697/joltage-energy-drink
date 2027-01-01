@@ -3,7 +3,6 @@ import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
 import { FLAVOURS, BRAND } from './flavours.js';
-import { createScene } from './scene.js';
 import { chime } from './sound.js';
 import { Inside, Finder, Pack, Footer, Magnetic, CanThumb } from './sections.jsx';
 
@@ -47,12 +46,14 @@ export default function App() {
 
   useEffect(() => {
     let dead = false, tick;
-    const start = () => {
+    const start = async () => {
+      let createScene;
+      try { ({ createScene } = await import('./scene.js')); } catch { setNoGl(true); setLoading(false); return; }
       if (dead) return;
       try { scene.current = createScene(canvas.current, { still }); } catch { setNoGl(true); setLoading(false); return; }
       scene.current.setFlavour(activeRef.current, true);
       place();
-      setTimeout(() => setLoading(false), 900);
+      requestAnimationFrame(() => setLoading(false));
     };
     Promise.race([document.fonts.load('900 100px "Big Shoulders Display"'), new Promise((r) => setTimeout(r, 1500))]).then(start, start);
 
@@ -76,11 +77,11 @@ export default function App() {
       const pr = document.getElementById('pack').getBoundingClientRect();
       document.querySelector('.nav').classList.toggle('light', pr.top < 50 && pr.bottom > 50);
     };
-    tick = setInterval(place, 80);
+    tick = setInterval(place, 120);
 
     let raf;
     if (!still) {
-      lenis.current = new Lenis({ lerp: 0.1 });
+      lenis.current = new Lenis({ lerp: 0.16 });
       lenis.current.on('scroll', ScrollTrigger.update);
       const loop = (t) => { lenis.current?.raf(t); raf = requestAnimationFrame(loop); };
       raf = requestAnimationFrame(loop);
@@ -143,6 +144,7 @@ export default function App() {
       </header>
 
       <canvas ref={canvas} className="stage" aria-hidden="true" />
+      <div className="vignette" aria-hidden="true" />
       {noGl && <div className="fallback"><CanThumb i={active} className="w-44 h-80" /></div>}
 
       <main id="main">
